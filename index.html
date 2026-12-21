@@ -4357,6 +4357,15 @@ html body #navControls.stuck {
   html body .mini-wd { font-size: 13px !important; }
 }
 </style>
+<style>
+/* 정사각형 사진: 정사각형 칸 (16:9 칸에 넣으면 위아래가 많이 잘려서) */
+html body #actionModal .detail-photo.square {
+  width: min(100%, 200px);
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+</style>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 </head>
 <body>
@@ -6001,10 +6010,14 @@ function openScheduleModal(it, key, skipPush){
   photo.onload = () => {
     // 유튜브는 그 화질이 없으면 120×90 빈 회색 그림을 줌 → 다음 화질로
     if(photo.naturalWidth <= 120 && nextThumb()) return;
-    const isPortrait = photo.naturalHeight > photo.naturalWidth;
+    // 정사각형에 가까운 사진(가로세로 비율 0.9~1.12)은 정사각형 칸에 → 덜 잘림
+    const ratio = photo.naturalWidth / photo.naturalHeight;
+    const isSquare = ratio >= 0.9 && ratio <= 1.12;
+    const isPortrait = !isSquare && ratio < 1;
     photo.classList.toggle("portrait", isPortrait);
-    // 세로 사진은 세로 칸, 가로 사진은 가로 칸
-    photoLink.classList.toggle("wide", !isPortrait);
+    // 세로 사진은 세로 칸, 가로 사진은 가로 칸, 정사각형은 정사각형 칸
+    photoLink.classList.toggle("square", isSquare);
+    photoLink.classList.toggle("wide", !isPortrait && !isSquare);
     photo.style.opacity = "";
   };
   photo.src = imageUrl || "";
@@ -6509,6 +6522,14 @@ window.addEventListener("popstate", () => {
   ) {
     closeAllOverlays();
   }
+  // 검색에서 들어간 일정(상세 · 수정 · 삭제 창)을 닫으면 검색창으로 돌아감
+  // (닫기 버튼은 창을 먼저 숨기고 뒤로가기를 하므로 위 조건과 따로 확인)
+  // (수정 · 삭제했을 수도 있으니 결과는 다시 찾음)
+  if (returnToSearch) {
+    returnToSearch = false;
+    renderSearchResults(searchInput.value.trim());
+    searchModal.style.display = "flex";
+  }
 });
 
 /******** 이전/다음/Today ********/
@@ -6731,7 +6752,10 @@ guideModal.addEventListener("click", e => {
 });
 
 /******** 검색 ********/
+// 검색 결과에서 연 상세 창을 닫으면 검색창을 다시 띄움
+let returnToSearch = false;
 searchBtn.onclick = () => {
+  returnToSearch = false;
   searchInput.value = "";
   searchResults.innerHTML = "";
   searchModal.style.display = "flex";
@@ -6803,12 +6827,15 @@ function renderSearchResults(query){
 
     row.onclick = () => {
       searchModal.style.display = "none";
+      // 상세 창을 닫으면 검색창으로 돌아오기 (검색어 · 결과 그대로)
+      returnToSearch = true;
       const [y,m] = it.date.split("-").map(Number);
       currentDate = new Date(y, m-1, 1);
       selectedDateKey = it.date;
       renderCalendar();
       scrollToSelectedDay();
-      openScheduleModal(it, it.date, true);
+      // 검색창 기록 위에 상세 창 기록을 하나 더 쌓음 → 뒤로가기 한 번에 검색창으로
+      openScheduleModal(it, it.date);
     };
 
     searchResults.appendChild(row);
